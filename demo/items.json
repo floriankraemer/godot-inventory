@@ -1,0 +1,16 @@
+{
+  "items": [
+    { "id": "sword",  "name": "Iron Sword",    "tags": ["gear", "weapon"],  "weight": 3,   "size": [1, 3], "price": 40 },
+    { "id": "axe",    "name": "Battle Axe",    "tags": ["gear", "weapon"],  "weight": 4,   "size": [2, 3], "can_rotate": true, "price": 55 },
+    { "id": "shield", "name": "Oak Shield",    "tags": ["gear", "offhand"], "weight": 5,   "size": [2, 2], "price": 35 },
+    { "id": "armor",  "name": "Leather Armor", "tags": ["gear", "armor"],   "weight": 8,   "size": [2, 3], "price": 60 },
+    { "id": "potion", "name": "Healing Potion","tags": ["consumable"],      "weight": 0.5, "max_stack": 10, "price": 12 },
+    { "id": "arrows", "name": "Arrows",        "tags": ["ammo"],            "weight": 0.1, "max_stack": 0, "price": 1 },
+    { "id": "ring_of_vigor", "name": "Ring of Vigor", "tags": ["gear", "ring"], "weight": 0.1, "price": 80 },
+    { "id": "ring_of_focus", "name": "Ring of Focus", "tags": ["gear", "ring"], "weight": 0.1, "price": 80 },
+    { "id": "spark", "name": "Spark", "tags": ["spell"], "weight": 0, "price": 30 },
+    { "id": "frost", "name": "Frost", "tags": ["spell"], "weight": 0, "price": 45 },
+    { "id": "heal",  "name": "Heal",  "tags": ["spell"], "weight": 0, "price": 50 },
+    { "id": "haste", "name": "Haste", "tags": ["spell"], "weight": 0, "price": 70 }
+  ]
+}

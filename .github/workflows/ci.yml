@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.8-rc2
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  unit-tests:
+    name: unit-tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Run xUnit tests
+        run: dotnet test tests/InventoryKit.Tests --logger "trx;LogFileName=results.trx" --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults
+          if-no-files-found: warn
+
+  godot-tests:
+    name: godot-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache Godot download
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: godot-download
+          key: godot-mono-linux-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p godot-download
+          curl -fsSL -o godot-download/godot.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          unzip -q godot-download/godot.zip -d godot-download
+
+      - name: Locate Godot binary
+        run: |
+          # The zip holds Godot_v4.8-rc2_mono_linux_x86_64/Godot_v4.8-rc2_mono_linux.x86_64 (plus GodotSharp).
+          bin="$(find godot-download -type f -name 'Godot_v*_mono_linux.x86_64' | head -n 1)"
+          if [ -z "$bin" ]; then
+            echo "Godot binary not found" >&2
+            find godot-download -maxdepth 2 >&2
+            exit 1
+          fi
+          chmod +x "$bin"
+          echo "GODOT=$GITHUB_WORKSPACE/$bin" >> "$GITHUB_ENV"
+
+      - name: Build C# project
+        run: dotnet build InventoryKit.csproj
+
+      - name: Import project
+        # Builds the class cache. A non-zero exit here is tolerated; the test run below decides.
+        run: $GODOT --headless --editor --quit --path . || true
+
+      - name: Run Godot tests
+        run: |
+          set +e
+          $GODOT --headless --path . res://tests/godot/run_tests.tscn 2>&1 | tee godot-tests.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            echo "Godot test run exited with code $code" >&2
+            exit 1
+          fi
+          if grep -q "FAILED" godot-tests.log; then
+            echo "Output contains FAILED" >&2
+            exit 1
+          fi
+
+      - name: Upload Godot test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-tests-log
+          path: godot-tests.log
+          if-no-files-found: ignore
