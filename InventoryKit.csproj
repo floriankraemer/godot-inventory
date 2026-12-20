@@ -1,0 +1,14 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0-rc.2">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>InventoryKit</RootNamespace>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The xUnit project is a standalone .NET project and is built separately. -->
+    <Compile Remove="tests/InventoryKit.Tests/**" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>InventoryKit.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The Godot-free layers of the addon are compiled straight into the test assembly. -->
+    <Compile Include="../../addons/inventorykit/Core/**/*.cs" Link="Addon/Core/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../addons/inventorykit/Persistence.FileSystem/**/*.cs" Link="Addon/Persistence.FileSystem/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+</Project>

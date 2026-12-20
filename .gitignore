@@ -1,0 +1,10 @@
+.godot/
+*.import
+obj/
+bin/
+*.sln
+*.user
+.vs/
+.idea/
+TestResults/
+*.translation
