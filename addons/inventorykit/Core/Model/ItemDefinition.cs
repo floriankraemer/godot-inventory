@@ -9,6 +9,8 @@ public readonly record struct GridSize(int Width, int Height)
     public static readonly GridSize One = new(1, 1);
     public GridSize Rotated => new(Height, Width);
     public int Area => Width * Height;
+    // Explicit: the record's generated printer would recurse through Rotated forever.
+    public override string ToString() => $"{Width}x{Height}";
 }
 
 /// <summary>

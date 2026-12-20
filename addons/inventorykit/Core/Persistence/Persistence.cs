@@ -177,7 +177,7 @@ public sealed class JsonInventorySerializer(bool indented = true) : IInventorySe
                     case JsonTokenType.String: dict[name] = reader.GetString() ?? ""; break;
                     case JsonTokenType.True: dict[name] = true; break;
                     case JsonTokenType.False: dict[name] = false; break;
-                    case JsonTokenType.Number: dict[name] = reader.TryGetInt64(out var l) ? l : reader.GetDouble(); break;
+                    case JsonTokenType.Number: dict[name] = reader.TryGetInt64(out var l) ? (object)l : reader.GetDouble(); break;
                     case JsonTokenType.Null: break;
                     default: throw new JsonException($"Value of '{name}' must be a string, number or boolean.");
                 }

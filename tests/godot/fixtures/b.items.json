@@ -1,0 +1,4 @@
+[
+  { "id": "potion", "name": "Big potion", "max_stack": 10, "price": 25 },
+  { "id": "shield", "size": { "w": 2, "h": 2 } }
+]

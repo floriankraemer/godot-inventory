@@ -238,21 +238,28 @@ public sealed class SpecRegistry
     public SpecRegistry RegisterConstraint(string type, Func<JsonElement, IContainerConstraint> factory) { _constraints[type] = factory; return this; }
     public SpecRegistry RegisterInventoryConstraint(string type, Func<JsonElement, IInventoryConstraint> factory) { _inventoryConstraints[type] = factory; return this; }
 
+    // Factories validate through constructors that throw ArgumentException; specs promise FormatException.
+    private static T Invoke<T>(string type, Func<T> make)
+    {
+        try { return make(); }
+        catch (ArgumentException ex) { throw new FormatException($"'{type}': {ex.Message}", ex); }
+    }
+
     public bool TryCreateLayout(string type, JsonElement json, out ILayout? layout)
     {
-        layout = _layouts.TryGetValue(type, out var f) ? f(json) : null;
+        layout = _layouts.TryGetValue(type, out var f) ? Invoke(type, () => f(json)) : null;
         return layout != null;
     }
 
     public bool TryCreateConstraint(string type, JsonElement json, out IContainerConstraint? constraint)
     {
-        constraint = _constraints.TryGetValue(type, out var f) ? f(json) : null;
+        constraint = _constraints.TryGetValue(type, out var f) ? Invoke(type, () => f(json)) : null;
         return constraint != null;
     }
 
     public bool TryCreateInventoryConstraint(string type, JsonElement json, out IInventoryConstraint? constraint)
     {
-        constraint = _inventoryConstraints.TryGetValue(type, out var f) ? f(json) : null;
+        constraint = _inventoryConstraints.TryGetValue(type, out var f) ? Invoke(type, () => f(json)) : null;
         return constraint != null;
     }
 }

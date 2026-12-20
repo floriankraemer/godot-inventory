@@ -193,7 +193,8 @@ internal static class JsonValues
             case JsonValueKind.True: value = true; return true;
             case JsonValueKind.False: value = false; return true;
             case JsonValueKind.Number:
-                value = el.TryGetInt64(out var l) ? l : el.GetDouble();
+                // Integral literals become long, anything with a fraction or exponent double (cast first: a bare ternary would make both double).
+                value = el.TryGetInt64(out var l) ? (object)l : el.GetDouble();
                 return true;
             default: value = ""; return false;
         }
@@ -206,8 +207,17 @@ internal static class JsonValues
             case string s: w.WriteString(name, s); break;
             case bool b: w.WriteBoolean(name, b); break;
             case long l: w.WriteNumber(name, l); break;
-            case double d: w.WriteNumber(name, d); break;
+            case double d: w.WritePropertyName(name); WriteDouble(w, d); break;
             default: w.WriteString(name, Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? ""); break;
         }
+    }
+
+    /// <summary>Writes a double so it reads back as a double: whole numbers keep a ".0" (3.0, not 3).</summary>
+    public static void WriteDouble(Utf8JsonWriter w, double d)
+    {
+        if (double.IsNaN(d) || double.IsInfinity(d)) throw new ArgumentException("JSON cannot hold NaN or infinity.");
+        var text = d.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        if (text.IndexOfAny(new[] { '.', 'E', 'e' }) < 0) text += ".0";
+        w.WriteRawValue(text);
     }
 }

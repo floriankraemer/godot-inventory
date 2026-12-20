@@ -1,0 +1,4 @@
+{ "items": [
+  { "id": "sword", "name": "Short sword", "tags": ["gear", "weapon"], "weight": 3, "size": [1, 3], "can_rotate": true, "price": 40 },
+  { "id": "potion", "name": "Potion", "max_stack": 5, "price": 10 }
+] }
