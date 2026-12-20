@@ -171,16 +171,16 @@ InventoryResult sold = InventoryOps.TryMove(hero["backpack"], bought.InstanceId!
 // player receives floor(40 * 0.4) = 16 gold
 ```
 
-`TradeService` has named wrappers: `TryBuy(shop, stockInstanceId, to, quantity, placement, buyer)`, `TrySell(shop, from, instanceId, quantity, seller)` and `CanBuy`/`CanSell`. Pass a `buyer` or `seller` wallet when the target container has no owning inventory (`MoveOptions.Wallet` does the same for `TryMove`).
+`TradeService` has named wrappers: `TryBuy(shop, stockInstanceId, to, quantity, placement, buyer)`, `TrySell(shop, from, instanceId, quantity, seller)` and `CanBuy`/`CanSell`. Pass a `buyer` or `seller` wallet when the target container has no owning inventory (`MoveOptions.Wallet` does the same for `TryMove`). The shop rule uses that wallet first (as buyer when buying, seller when selling) and falls back to the `Owner` inventory's wallet of the other container.
 
 Details:
 
-- **Infinite stock.** A purchase of an infinite item copies it (the stock stays, the buyer gets a stack with a new instance id). The stock still has to hold a stack of that item, and one purchase cannot exceed that stack's quantity: with one potion in the stock, buying 2 at once fails with `NotEnoughQuantity`. Put a full stack in (or buy one at a time). Selling an infinite item to the shop pays the player and consumes the item; the shop does not accumulate copies.
+- **Infinite stock.** A purchase of an infinite item copies it (the stock stays, the buyer gets a stack with a new instance id). The stock still has to hold a stack of that item to show it, but the quantity of a purchase is not limited by that stack: with one potion displayed, buying 5 at once works. For items that are not infinite, buying more than the stack holds fails with `OutOfStock`. Selling an infinite item to the shop pays the player and consumes the item; the shop does not accumulate copies.
 - **Finite stock.** Bought items leave the stock. Sold items go into it, as long as the stock container has room, and the shop `Buys` filter allows them.
 - **Merchant money.** `shop.Wallet = new Wallet()` limits what the shop can pay; with `null` the shop has unlimited money. Purchases and sales credit and debit it.
 - **Prices.** `shop.BuyPrice(def, qty)` and `shop.SellPrice(def, qty)` give the totals for tooltips. `PropertyPriceProvider` reads `price` from the definition props; a stack's own `Data` overrides it. Implement `IPriceProvider` for dynamic prices, and pass it as the third argument of `Shop`.
 - **Currency.** `new Shop(id, stock, prices, currency: "gems")` uses another wallet currency. Default is `"gold"`.
-- **Failures.** `InsufficientFunds`, `Vetoed` (the shop does not buy that, or no wallet is available), `NoSpace` and `Overweight` come back as normal results. Nothing is paid and nothing moves.
+- **Failures.** `InsufficientFunds`, `OutOfStock`, `Vetoed` (the shop does not buy that, or no wallet is available), `NoSpace` and `Overweight` come back as normal results. Nothing is paid and nothing moves.
 
 The same mechanism works for your own rules. Implement `ITransferRule`: `Check` runs before anything changes and may veto or set `CopyInsteadOfMove`/`ConsumeAtTarget`; `Apply` runs once after success. Add it to a container's `TransferRules`, or pass it in `MoveOptions.ExtraRules`. A "no selling quest items" rule is five lines.
 
@@ -197,22 +197,7 @@ else if (r.Remaining > 0) DropOnGround("potion", r.Remaining);
 Console.WriteLine($"{r.Moved} taken, {r.Remaining} left");
 ```
 
-With `allowPartial: false` (the default) the add is all or nothing. The room check is done by the layout. A weight or count constraint still applies to the whole planned add: if 14 potions break the limit, nothing is added and the result is `Overweight`. To take as many as the weight allows, test smaller amounts:
-
-```csharp
-int TakeWhatFits(ItemContainer c, string id, int wanted)
-{
-    for (int n = wanted; n > 0; n--)
-    {
-        if (InventoryOps.CanAdd(c, id, n).Ok)
-        {
-            InventoryOps.TryAdd(c, id, n);
-            return n;
-        }
-    }
-    return 0;
-}
-```
+With `allowPartial: true`, the largest quantity that passes the layout and all container and inventory constraints is added, so 14 potions into a bag that only carries 9 more by weight adds 9 and reports `Remaining` 5. If even one unit is refused, the result fails with that reason (for example `Overweight`). `CanAdd` answers the same question without changing anything. With `allowPartial: false` (the default) the add is all or nothing.
 
 A common loot order is equip first, then backpack:
 

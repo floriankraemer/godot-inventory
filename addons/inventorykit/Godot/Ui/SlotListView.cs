@@ -7,7 +7,7 @@ namespace InventoryKit.Godot.Ui;
 
 /// <summary>
 /// Shows a <see cref="ListLayout"/> container as vertical rows. A bounded list shows MaxSlots rows, an unbounded
-/// one shows its stacks plus one empty row. Dropping on a filled row targets that index, on an empty row it lets
+/// one shows its stacks plus one empty row. Rows are sorted by index (indices may be sparse). Dropping on a filled row targets that entry's placement, on an empty row it lets
 /// the layout choose (Auto).
 /// </summary>
 public partial class SlotListView : ContainerView
@@ -15,6 +15,7 @@ public partial class SlotListView : ContainerView
     private float _rowHeight = 34;
     private int _rows;
     private int _filled;
+    private List<ContainerEntry> _rowEntries = new();
 
     public float RowHeight
     {
@@ -38,6 +39,7 @@ public partial class SlotListView : ContainerView
         if (Container == null) return;
         UpdateSize();
         var entries = Container.Entries.OrderBy(e => e.Placement.Index).ToList();
+        _rowEntries = entries;
         _filled = entries.Count;
         _rows = Math.Max(_rows, entries.Count);
         CustomMinimumSize = new Vector2(CustomMinimumSize.X, _rows * _rowHeight);
@@ -70,12 +72,13 @@ public partial class SlotListView : ContainerView
     protected override Placement PlacementAt(Vector2 p, DragPayload payload)
     {
         int row = (int)Math.Floor(p.Y / _rowHeight);
-        return row >= 0 && row < _filled ? Placement.AtIndex(row) : Placement.Auto;
+        // Indices can be sparse after removals, so use the placement of the entry the row shows (enables swap).
+        return row >= 0 && row < _rowEntries.Count ? _rowEntries[row].Placement : Placement.Auto;
     }
 
     protected override Rect2 HighlightRect(Vector2 p, Placement placement, DragPayload payload)
     {
-        int row = placement.Kind == PlacementKind.Index ? placement.Index : Math.Clamp((int)Math.Floor(p.Y / _rowHeight), 0, Math.Max(0, _rows - 1));
+        int row = Math.Clamp((int)Math.Floor(p.Y / _rowHeight), 0, Math.Max(0, _rows - 1));
         return new Rect2(0, row * _rowHeight, Size.X, _rowHeight);
     }
 }

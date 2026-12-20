@@ -58,7 +58,7 @@ All widgets are plain `Control`s built in code with the default theme.
 |---|---|
 | `ItemTile` | One stack: tinted rectangle, icon or label, quantity badge. Starts drags. |
 | `GridView` | Shows a `GridLayout`. `CellSize` sets the cell size. Drop target is the cell under the pointer. While dragging, `R` or right click rotates the item if the item and layout allow it. |
-| `SlotListView` | Shows a `ListLayout` as rows. Bounded lists show `MaxSlots` rows. A drop on a filled row means `Placement.AtIndex(row)`, on an empty row `Placement.Auto`. |
+| `SlotListView` | Shows a `ListLayout` as rows. Bounded lists show `MaxSlots` rows. Rows are sorted by index (indices may be sparse after removals). A drop on a filled row uses that entry's own placement (so it swaps), on an empty row `Placement.Auto`. |
 | `EquipmentView` | Shows a `SlotLayout`, one labeled box per slot (`Columns`, `BoxSize`). A drop on a box means `Placement.Slot(id)`. |
 | `CapacityBar` | Weight against `MaxWeightConstraint.Max` (or "unlimited") and used slots against `ListLayout.MaxSlots`. |
 | `ItemTooltip` | Static tooltip text builder. |

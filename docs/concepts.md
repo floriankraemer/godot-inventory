@@ -125,9 +125,11 @@ All in `InventoryOps`; `ItemContainer.Add/Remove` wrap two of them.
 
 **Atomic.** The operation builds a plan, checks the layout, every container constraint, every inventory constraint and every transfer rule, and only then applies it and raises events. A failed result has no changes.
 
-**Swap.** `TryMove` with an explicit placement blocked by exactly one stack swaps them if both directions are legal. Turn that off with `new MoveOptions { AllowSwap = false }`. `AllowMerge` does the same for merging.
+**Swap.** `TryMove` with an explicit placement blocked by exactly one stack swaps them if both directions are legal. Turn that off with `new MoveOptions { AllowSwap = false }`. `AllowMerge` does the same for merging. A swap between two different containers also runs the transfer rules for the reverse move (the occupant going back), and applies both sets if both pass. If either direction wants `CopyInsteadOfMove` or `ConsumeAtTarget`, the swap is refused with `NoSpace` ("Cannot swap here."). A swap inside one container skips the rules.
 
-**Partial adds.** `allowPartial: true` takes as many units as the layout has room for and sets `Remaining`. The room check belongs to the layout. Constraints are all or nothing: if the planned add breaks a weight limit, nothing is added. To take only what the weight allows, work it out with `CanAdd` on smaller quantities.
+**Quantity and copies.** The requested quantity of a move may not exceed the source stack (`NotEnoughQuantity`), unless a transfer rule sets `CopyInsteadOfMove` (for example infinite shop stock): then the quantity is only limited to at least 1. Rules run before this check.
+
+**Partial adds.** `allowPartial: true` takes the largest quantity that passes the layout and every container and inventory constraint (a binary search over the quantity), and sets `Remaining` to the rest. If not even one unit fits, the result fails with the error of the one-unit attempt (for example `Overweight`). `CanAdd` gives the same answer without changing anything. Without `allowPartial` an add is all or nothing.
 
 ## Results and errors
 
@@ -144,9 +146,9 @@ if (!r.Ok) Console.WriteLine($"{r.Error}: {r.Detail}");
 | `Overweight` | A weight constraint. |
 | `SlotRejected` | A slot's accept filter. |
 | `ConstraintFailed` | Allowed ids, tag rules, custom rules. |
-| `NotEnoughQuantity` | Removing more than is there. |
+| `NotEnoughQuantity` | Removing or moving more than is there (copies of infinite stock excepted). |
 | `InsufficientFunds` | A buyer or a shop cannot pay. |
-| `OutOfStock` | Reserved for stock-based rules. |
+| `OutOfStock` | Buying more units than a non-infinite shop stack holds (`ShopTransferRule`). |
 | `Vetoed` | A transfer rule said no (for example the shop does not buy that). |
 | `InvalidArgument` | Quantity below 1, wrong placement kind, bad input. |
 

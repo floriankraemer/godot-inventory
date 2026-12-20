@@ -99,7 +99,7 @@ Each recipe has a complete sample in [docs/recipes.md](docs/recipes.md).
 - **Grid bag with rotation.** `GridLayout`, items with `Size` and `CanRotate`.
 - **Stack limits.** `MaxStack` on the definition, `MaxCountConstraint` in `Units` mode on the container.
 - **Shopkeeper with drag and drop.** A `Shop` installs a transfer rule on its stock container. Any move out of the stock is a purchase, any move in is a sale. Infinite stock and wallets are options.
-- **Pickups from code.** `TryAdd(..., allowPartial: true)` takes what fits and reports `Remaining`.
+- **Pickups from code.** `TryAdd(..., allowPartial: true)` takes the largest quantity that passes the layout and all constraints, and reports `Remaining`.
 
 ## Persistence
 

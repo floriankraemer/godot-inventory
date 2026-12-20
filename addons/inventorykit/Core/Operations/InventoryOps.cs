@@ -13,7 +13,11 @@ public sealed class MoveOptions
     public bool AllowSwap { get; init; } = true;
     /// <summary>Merge into a stack of the same kind at the target placement (or anywhere, for Auto). Default true.</summary>
     public bool AllowMerge { get; init; } = true;
-    /// <summary>Wallet that pays or receives money for rules such as shops (overrides the containers' owner wallets).</summary>
+    /// <summary>
+    /// Wallet handed to the rules as <see cref="TransferContext.Wallet"/>. <see cref="ShopTransferRule"/> uses it as the
+    /// buyer's wallet when buying and the seller's wallet when selling; without it, the Owner inventory's wallet of the
+    /// container on the other side of the shop is used (no wallet at all vetoes the trade).
+    /// </summary>
     public Wallet? Wallet { get; init; }
     /// <summary>Rules applied in addition to the containers' own <see cref="ItemContainer.TransferRules"/>.</summary>
     public IReadOnlyList<ITransferRule>? ExtraRules { get; init; }
@@ -55,7 +59,47 @@ public static class InventoryOps
         var plan = new Plan();
         var outcome = OpsPlanner.PlanAdd(plan, container, def, quantity, placement, allowPartial, template, data, true, null);
         if (!outcome.Ok) return outcome.Fail!;
+        if (allowPartial && !OpsPlanner.Validate(plan).Ok)
+        {
+            // The layout allows `outcome.Placed` units but a constraint objects: find the largest quantity that passes all of them.
+            var best = LargestPassing(container, def, outcome.Placed, placement, template, data, out var bestPlan, out var bestOutcome, out var oneFail);
+            if (best == 0) return oneFail!;
+            return OpsPlanner.Finish(bestPlan!, commit, best, quantity - best, bestOutcome!.FirstId, null);
+        }
         return OpsPlanner.Finish(plan, commit, outcome.Placed, quantity - outcome.Placed, outcome.FirstId, null);
+    }
+
+    /// <summary>
+    /// Binary search for the largest quantity in [1, <paramref name="upper"/>] whose planned add places every unit
+    /// and passes container and inventory constraints. Constraints only get stricter with quantity, so the predicate is monotonic.
+    /// Returns 0 (with the failure of the one-unit attempt) when even one unit does not pass.
+    /// </summary>
+    private static int LargestPassing(ItemContainer container, ItemDefinition def, int upper, Placement placement, ItemStack? template, PropertyBag data,
+        out Plan? bestPlan, out AddOutcome? bestOutcome, out InventoryResult? oneFail)
+    {
+        Plan? plan = null; AddOutcome? outcome = null; InventoryResult? fail = null;
+        bool Try(int q)
+        {
+            var p = new Plan();
+            var o = OpsPlanner.PlanAdd(p, container, def, q, placement, true, template, data, true, null);
+            if (!o.Ok || o.Placed != q) { fail = o.Fail ?? InventoryResult.Fail(InventoryError.NoSpace, "No room."); return false; }
+            var v = OpsPlanner.Validate(p);
+            if (!v.Ok) { fail = v; return false; }
+            plan = p; outcome = o;
+            return true;
+        }
+
+        bestPlan = null; bestOutcome = null; oneFail = null;
+        if (upper < 1 || !Try(1)) { oneFail = fail ?? InventoryResult.Fail(InventoryError.NoSpace, "No room."); return 0; }
+        int lo = 1, hi = upper - 1;
+        while (lo < hi)
+        {
+            var mid = lo + (hi - lo + 1) / 2;
+            if (Try(mid)) lo = mid; else hi = mid - 1;
+        }
+        if (!Try(lo)) { oneFail = fail; return 0; } // rebuild the plan of the winner (the last probe may have failed)
+        bestPlan = plan; bestOutcome = outcome;
+        return lo;
     }
 
     // ------------------------------------------------------------------ remove
@@ -137,8 +181,9 @@ public static class InventoryOps
             return InventoryResult.Fail(InventoryError.UnknownItem, $"Unknown item '{entry.DefinitionId}'.");
         var qty = quantity ?? entry.Quantity;
         if (qty < 1) return InventoryResult.Fail(InventoryError.InvalidArgument, "Quantity must be at least 1.");
-        if (qty > entry.Quantity) return InventoryResult.Fail(InventoryError.NotEnoughQuantity, $"Only {entry.Quantity} available.");
 
+        // Rules run before the quantity check: a rule may set CopyInsteadOfMove (infinite stock), in which case the
+        // requested quantity is not limited by the source stack. Without copy, qty > stack still fails below.
         var rules = CollectRules(from, to, options);
         var ctx = new TransferContext(from, to, entry.Stack, def, qty, placement, options.Wallet);
         foreach (var rule in rules)
@@ -146,6 +191,7 @@ public static class InventoryOps
             var r = rule.Check(ctx);
             if (!r.Ok) return r;
         }
+        if (!ctx.CopyInsteadOfMove && qty > entry.Quantity) return InventoryResult.Fail(InventoryError.NotEnoughQuantity, $"Only {entry.Quantity} available.");
 
         var whole = qty == entry.Quantity;
         var copy = ctx.CopyInsteadOfMove;
@@ -173,7 +219,7 @@ public static class InventoryOps
             {
                 if (outcome.Blocked != null && moveId && options.AllowSwap && !placement.IsAuto && outcome.Blocked.Occupants.Count == 1)
                 {
-                    var swap = SwapCore(from, entry, to, placement, outcome.Blocked.Occupants[0], commit, rules, ctx);
+                    var swap = SwapCore(from, entry, to, placement, outcome.Blocked.Occupants[0], commit, rules, ctx, options);
                     if (swap != null) return swap;
                 }
                 return outcome.Fail!;
@@ -208,7 +254,7 @@ public static class InventoryOps
     }
 
     /// <summary>Returns null when the swap is not possible (caller reports the original failure).</summary>
-    private static InventoryResult? SwapCore(ItemContainer from, ContainerEntry moving, ItemContainer to, Placement placement, string occupantId, bool commit, List<ITransferRule> rules, TransferContext ctx)
+    private static InventoryResult? SwapCore(ItemContainer from, ContainerEntry moving, ItemContainer to, Placement placement, string occupantId, bool commit, List<ITransferRule> rules, TransferContext ctx, MoveOptions options)
     {
         var occ = to.Find(occupantId);
         if (occ == null) return null;
@@ -220,6 +266,20 @@ public static class InventoryOps
         var occOld = occ.Placement;
         var same = ReferenceEquals(from, to);
         var plan = new Plan();
+
+        // A swap between two containers is two transfers: run the rules for the reverse move (occupant back to `from`) too.
+        TransferContext? reverse = null;
+        if (!same)
+        {
+            if (ctx.CopyInsteadOfMove || ctx.ConsumeAtTarget) return InventoryResult.Fail(InventoryError.NoSpace, "Cannot swap here.");
+            reverse = new TransferContext(to, from, occ.Stack, occDef, occ.Quantity, oldPlacement, options.Wallet);
+            foreach (var rule in rules)
+            {
+                var rr = rule.Check(reverse);
+                if (!rr.Ok) return rr;
+            }
+            if (reverse.CopyInsteadOfMove || reverse.ConsumeAtTarget) return InventoryResult.Fail(InventoryError.NoSpace, "Cannot swap here.");
+        }
 
         List<ContainerEntry> toView = new(to.Entries);
         toView.RemoveAll(e => e.InstanceId == occupantId || (same && e.InstanceId == movingId));
@@ -259,7 +319,12 @@ public static class InventoryOps
             j.Emit(new InventoryChange(ChangeKind.Moved, to.Id, movingId, movingDef.Id, movingQty, movingQty, newMovingPlacement, from.Id, oldPlacement), from, to);
             j.Emit(new InventoryChange(ChangeKind.Moved, from.Id, occupantId, occDef.Id, occQty, occQty, newOccPlacement, to.Id, occOld), from, to);
         });
-        foreach (var rule in rules) { var r = rule; plan.AfterSteps.Add(() => r.Apply(ctx)); }
+        foreach (var rule in rules)
+        {
+            var r = rule;
+            plan.AfterSteps.Add(() => r.Apply(ctx));
+            if (reverse != null) plan.AfterSteps.Add(() => r.Apply(reverse));
+        }
         return OpsPlanner.Finish(plan, commit, movingQty, 0, movingId, null);
     }
 

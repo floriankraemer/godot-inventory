@@ -63,18 +63,21 @@ public sealed class Shop
 public sealed class ShopTransferRule(Shop shop) : ITransferRule
 {
     public Shop Shop { get; } = shop;
-    /// <summary>Buying: funds (InsufficientFunds), infinite stock -> copy. Selling: WillBuy (Vetoed), shop funds (InsufficientFunds), infinite -> consume. Inside the stock: pass.</summary>
+    /// <summary>Buying: more than the stock holds (OutOfStock, not for infinite stock), funds (InsufficientFunds), infinite stock -> copy (quantity not limited by the displayed stack). Selling: WillBuy (Vetoed), shop funds (InsufficientFunds), infinite -> consume. Inside the stock: pass.</summary>
     public InventoryResult Check(TransferContext context)
     {
         if (context.IsWithinOneContainer) return InventoryResult.Pass;
         if (ReferenceEquals(context.From, Shop.Stock))
         {
+            var infinite = Shop.IsInfinite(context.Definition.Id);
+            if (!infinite && context.Quantity > context.Stack.Quantity)
+                return InventoryResult.Fail(InventoryError.OutOfStock, $"Only {context.Stack.Quantity} in stock.");
             var payer = context.Wallet ?? context.To.Owner?.Wallet;
             if (payer == null) return InventoryResult.Fail(InventoryError.Vetoed, "No wallet to pay with.");
             var price = Shop.BuyPrice(context.Definition, context.Quantity, context.Stack);
             if (!payer.CanPay(Shop.Currency, price))
                 return InventoryResult.Fail(InventoryError.InsufficientFunds, $"Costs {price} {Shop.Currency}.");
-            if (Shop.IsInfinite(context.Definition.Id)) context.CopyInsteadOfMove = true;
+            if (infinite) context.CopyInsteadOfMove = true;
         }
         else if (ReferenceEquals(context.To, Shop.Stock))
         {
